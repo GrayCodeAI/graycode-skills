@@ -1,0 +1,47 @@
+# GrayCode skills
+
+Skills for [Reflect](https://github.com/GrayCodeAI/reflect), the terminal coding agent. A skill is a `SKILL.md` file of instructions Reflect loads when a task calls for it.
+
+## Use a skill
+
+```bash
+reflect skills search review         # search this index
+reflect skills install GrayCodeAI/graycode-skills code-review   # one skill
+reflect skills install GrayCodeAI/graycode-skills               # all of them
+```
+
+## Skills
+
+| Skill | Category | What it does |
+| --- | --- | --- |
+| `code-review` | engineering | Reviews a diff for bugs, risky changes and missing tests |
+| `go-review` | engineering | Go-specific review: errors, concurrency, context, cleanup |
+| `test-writer` | testing | Writes tests that fail without the change |
+| `commit-message` | workflow | Writes a Conventional Commits message for staged changes |
+| `security-review` | security | Audits for injection, authorization, secrets and dependency risks |
+| `docs-writer` | docs | Writes docs from the real code with verified examples |
+
+## Add a skill
+
+1. Create `categories/<category>/<name>/SKILL.md`. The directory name is the skill name, in lowercase kebab-case.
+2. Start it with this frontmatter (one line per key; `tags` is an inline list):
+
+   ```markdown
+   ---
+   name: my-skill
+   description: One line, at most 280 characters, saying what the skill does and when to use it.
+   version: 1.0.0
+   author: Your Name
+   license: MIT
+   category: engineering
+   tags: [one, two]
+   ---
+   ```
+
+3. Run `python3 tools/update_registry.py --check` and open a pull request.
+
+Every push to `main` rebuilds `registry.json` and publishes it to the [`registry-latest`](https://github.com/GrayCodeAI/graycode-skills/releases/tag/registry-latest) release, which `reflect skills search` and `trending` read.
+
+## License
+
+MIT
