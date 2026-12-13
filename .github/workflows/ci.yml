@@ -8,13 +8,25 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: validate skills
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Validate every SKILL.md and build the index
-        run: python3 tools/update_registry.py
+      - name: Run registry tool unit tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p 'test_*.py' -v
+      - name: Validate every SKILL.md
+        run: python3 tools/update_registry.py --check
+      - name: Verify registry.json generation and schema
+        run: |
+          out="${RUNNER_TEMP}/registry.json"
+          python3 tools/update_registry.py --output "$out"
+          python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert d["version"] == 1 and len(d["skills"]) > 0, d; print("verified", len(d["skills"]), "skills in generated index")' "$out"
