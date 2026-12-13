@@ -1,0 +1,6 @@
+# CODEOWNERS for graycode-skills
+* @GrayCodeAI/maintainers
+
+/categories/  @GrayCodeAI/maintainers
+/tools/       @GrayCodeAI/devops-team
+/.github/     @GrayCodeAI/devops-team
