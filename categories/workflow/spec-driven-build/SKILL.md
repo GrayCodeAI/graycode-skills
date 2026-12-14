@@ -1,7 +1,7 @@
 ---
 name: spec-driven-build
-description: Build complex projects iteratively with /spec: interview the user with CAPA memory, prototype & self-check interactive HTML mockups, execute fresh-context slices, manage sandboxed child worktrees, and restart safely with learnings.
-version: 1.1.0
+description: Build complex projects iteratively with /spec: interview the user with CAPA memory, prototype & self-check HTML mockups, execute fresh-context slices (--parallel / --best-of), manage sandboxed repo-mapped child worktrees, and restart safely.
+version: 1.2.0
 author: GrayCodeAI
 license: MIT
 category: workflow
@@ -36,9 +36,9 @@ Build complex projects piece by piece instead of one-shotting from a prompt or r
    - Call `ApproveImplementation` before making workspace edits.
 
 5. **Build piece by piece (fresh-context slices or sandboxed child sessions).**
-   - **Fresh-context Ralph loop:** Run `/spec run [--verify "<cmd>"] [--max N] [--parallel] [--sandbox auto|os]` or `reflect spec run` to implement each unchecked `tasks.md` slice in its own clean `Session` context window with hard verification backpressure before checking `- [x]` (and with `--parallel`, fan out independent DAG tasks across isolated git worktrees before merging verified branches sequentially).
+   - **Fresh-context Ralph loop:** Run `/spec run [--verify "<cmd>"] [--max N] [--parallel] [--best-of N] [--sandbox auto|os]` or `reflect spec run` to implement each unchecked `tasks.md` slice in its own clean `Session` context window with hard verification backpressure before checking `- [x]` (and with `--parallel`, fan out independent DAG tasks across isolated git worktrees before merging verified branches sequentially, or use `--best-of N` to compete N candidates and merge the smallest verified patch).
    - **Manual sequential stepping:** Implement one phase at a time, run targeted tests, check off tasks in `tasks.md`, and call `SpecAdvancePhase` (or `/spec next`). Inspect progress anytime with `/spec phases`.
-   - **Cleanly separable parallel slices:** Once shared contracts are locked down, spin off independent implementation slices using `Agent` or `MultiAgent` (`subagent_type='general-purpose'`, `isolation='worktree'`, `sandbox='auto'` for OS-level `bwrap`/`seatbelt` containment when available, descriptive `branch`, optional `context_files`). Manage child branches with `/children`, `/children compare`, `/children diff <id>`, `/children merge <id> [merge|squash|ff]`, `/children drop <id>`, or resume via `/resume <child-id>`.
+   - **Cleanly separable parallel slices:** Once shared contracts are locked down, spin off independent implementation slices using `Agent` or `MultiAgent` (`subagent_type='general-purpose'`, `isolation='worktree'`, `sandbox='auto'` for OS-level `bwrap`/`seatbelt` containment when available, descriptive `branch`, optional `context_files`). Child sessions automatically receive a token-budgeted `<repo-map>` symbol overview alongside pinned context files. Manage child branches with `/children`, `/children compare`, `/children diff <id>`, `/children merge <id> [merge|squash|ff]`, `/children drop <id>`, or resume via `/resume <child-id>`.
 
 6. **Throw out and restart safely when an attempt diverges.**
    If assumptions break down or edits become tangled across files, do not keep patching a drifted pass:
