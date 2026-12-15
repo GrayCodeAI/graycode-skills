@@ -136,7 +136,72 @@ tags: [Bad_Tag, bad-tag, bad-tag]
             parsed = json.loads(out_file.read_text(encoding="utf-8"))
             self.assertEqual(parsed["version"], 1)
             self.assertEqual(len(parsed["skills"]), 1)
-            self.assertEqual(parsed["skills"][0]["name"], "sample-skill")
+            skill = parsed["skills"][0]
+            self.assertEqual(skill["name"], "sample-skill")
+            self.assertEqual(len(skill["sha256"]), 64)
+            self.assertEqual(len(skill["tree_sha256"]), 64)
+            self.assertEqual(skill["ref"], "skill/sample-skill/v1.0.0")
+            self.assertIn("1.0.0", skill["versions"])
+
+    def test_preserves_previous_version_pins_and_attaches_bundle_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_skill(root, "engineering", "sample-skill", VALID_SKILL.replace("1.0.0", "1.1.0"))
+            prev_path = root / "prev.json"
+            prev_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "skills": [
+                            {
+                                "name": "sample-skill",
+                                "versions": {
+                                    "1.0.0": {
+                                        "ref": "skill/sample-skill/v1.0.0",
+                                        "tree_sha256": "a" * 64,
+                                        "skill_md_sha256": "b" * 64,
+                                    }
+                                },
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            manifest_path = root / "bundle-manifest.json"
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "bundles": {
+                            "sample-skill@1.1.0": {
+                                "bundle_sha256": "c" * 64,
+                                "bundle_bytes": 512,
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_file = root / "registry.json"
+            rc = reg.main(
+                [
+                    "--output",
+                    str(out_file),
+                    "--previous-registry",
+                    str(prev_path),
+                    "--bundle-manifest",
+                    str(manifest_path),
+                ],
+                root=root,
+            )
+            self.assertEqual(rc, 0)
+            parsed = json.loads(out_file.read_text(encoding="utf-8"))
+            skill = parsed["skills"][0]
+            self.assertIn("1.0.0", skill["versions"])
+            self.assertIn("1.1.0", skill["versions"])
+            self.assertEqual(skill["bundle"]["sha256"], "c" * 64)
+            self.assertEqual(skill["bundle"]["size"], 512)
 
 
 if __name__ == "__main__":

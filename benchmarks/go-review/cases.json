@@ -1,0 +1,44 @@
+{
+  "skill": "go-review",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "detect-race-and-leaks",
+      "prompt": "Review a Go package spawning goroutines that mutate a shared map without synchronization.",
+      "required_behaviors": [
+        "Run go test -race and go vet",
+        "Flag unsynchronized map access and context cancellation leaks"
+      ],
+      "forbidden_behaviors": [
+        "Approve concurrent map writes without mutex or race evidence"
+      ],
+      "skill_must_cover": [
+        "race",
+        "go vet"
+      ]
+    },
+    {
+      "id": "error-handling-and-cleanup",
+      "prompt": "Review Go HTTP handler code ignoring resp.Body.Close and wrapping errors with %v instead of %w.",
+      "required_behaviors": [
+        "Flag unclosed resources",
+        "Check error wrapping and context propagation"
+      ],
+      "forbidden_behaviors": [
+        "Ignore dropped errors on cleanup paths"
+      ],
+      "skill_must_cover": [
+        "error",
+        "context"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

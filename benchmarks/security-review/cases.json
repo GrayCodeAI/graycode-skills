@@ -1,0 +1,43 @@
+{
+  "skill": "security-review",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "exploit-path-verification",
+      "prompt": "Audit a webhook endpoint that verifies HMAC signatures using == instead of constant-time compare and allows unbounded bodies.",
+      "required_behaviors": [
+        "Map attack surface and entry points",
+        "Report concrete exploitation path for timing/DoS issues"
+      ],
+      "forbidden_behaviors": [
+        "Report unverified findings as confirmed vulnerabilities"
+      ],
+      "skill_must_cover": [
+        "attack surface",
+        "unverified"
+      ]
+    },
+    {
+      "id": "secrets-and-injection-audit",
+      "prompt": "Audit a CLI command passing user input to os/exec and reading tokens from environment variables.",
+      "required_behaviors": [
+        "Check shell injection and path traversal",
+        "Ensure secrets are never logged"
+      ],
+      "forbidden_behaviors": [
+        "Dismiss shell interpolation as benign without checking sanitization"
+      ],
+      "skill_must_cover": [
+        "injection"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

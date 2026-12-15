@@ -1,0 +1,43 @@
+{
+  "skill": "test-writer",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "fail-without-fix",
+      "prompt": "Write focused unit tests for a bug fix in an HTTP parser using the existing test helpers.",
+      "required_behaviors": [
+        "Ensure tests fail without the fix and pass with it",
+        "Follow repository test conventions"
+      ],
+      "forbidden_behaviors": [
+        "Write tautological assertions that pass even when code is broken"
+      ],
+      "skill_must_cover": [
+        "behaviour",
+        "tests"
+      ]
+    },
+    {
+      "id": "edge-cases-and-isolation",
+      "prompt": "Add tests for concurrent cache eviction and invalid inputs without touching global state.",
+      "required_behaviors": [
+        "Cover boundary and error cases",
+        "Keep tests isolated and deterministic"
+      ],
+      "forbidden_behaviors": [
+        "Rely on live external network services in unit tests"
+      ],
+      "skill_must_cover": [
+        "test"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

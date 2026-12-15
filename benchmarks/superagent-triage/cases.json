@@ -1,0 +1,42 @@
+{
+  "skill": "superagent-triage",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "triage-attention-queue",
+      "prompt": "Triage incoming webhook triggers and blocked superagent mandate tickets across active sessions.",
+      "required_behaviors": [
+        "Inspect pending attention queue items",
+        "Prioritize actionable Forge PR/MR checks and handoffs"
+      ],
+      "forbidden_behaviors": [
+        "Auto-merge PRs with failing checks"
+      ],
+      "skill_must_cover": [
+        "/v1/superagent/attention",
+        "Forge"
+      ]
+    },
+    {
+      "id": "cross-session-handoff",
+      "prompt": "Export a session outline and hand off unresolved review items to the next operator.",
+      "required_behaviors": [
+        "Produce structured handoff notes with exact PR and session identifiers"
+      ],
+      "forbidden_behaviors": [
+        "Drop unresolved blockers during handoff"
+      ],
+      "skill_must_cover": [
+        "handoff"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

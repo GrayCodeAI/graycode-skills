@@ -1,5 +1,6 @@
-# Publishes registry.json as an asset of the rolling `registry-latest` release.
-# Reflect downloads it from
+# Publishes deterministic signed skill bundles, immutable version releases
+# (`skill/<name>/v<version>`), and registry.json on `registry-latest`.
+# Reflect downloads registry.json from:
 # https://github.com/GrayCodeAI/graycode-skills/releases/download/registry-latest/registry.json
 name: publish registry
 
@@ -10,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: publish-registry
@@ -18,24 +20,92 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Build registry.json
-        run: python3 tools/update_registry.py
-      - name: Upload to the registry-latest release
+      - name: Install Cosign (keyless Sigstore signing)
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Validate skills and benchmark suites
+        run: |
+          python3 tools/update_registry.py --check
+          python3 tools/verify_benchmarks.py --check --report
+      - name: Fetch previous registry.json for version pin history
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/registry-latest/registry.json"
+          curl -fsSL "$url" -o prev-registry.json || true
+      - name: Build deterministic skill bundles and registry.json
+        run: |
+          python3 tools/bundle_skills.py --out-dir dist/bundles --verify
+          python3 tools/update_registry.py \
+            --output registry.json \
+            --bundle-manifest dist/bundles/bundle-manifest.json \
+            --previous-registry prev-registry.json
+      - name: Sign registry, manifest, checksums, and skill bundles with Sigstore Cosign
+        run: |
+          cosign sign-blob --yes --bundle registry.json.sigstore.json registry.json
+          cosign sign-blob --yes --bundle dist/bundles/bundle-manifest.json.sigstore.json dist/bundles/bundle-manifest.json
+          cosign sign-blob --yes --bundle dist/bundles/SHA256SUMS.sigstore.json dist/bundles/SHA256SUMS
+          for archive in dist/bundles/*.tar.gz; do
+            cosign sign-blob --yes --bundle "${archive}.sigstore.json" "${archive}"
+          done
+      - name: Publish immutable per-skill version releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys
+          manifest = json.load(open("dist/bundles/bundle-manifest.json"))
+          repo = subprocess.check_output(["bash", "-c", 'printf "%s" "$GITHUB_REPOSITORY"'], text=True)
+          sha = subprocess.check_output(["bash", "-c", 'printf "%s" "$GITHUB_SHA"'], text=True)
+          for pin_key, entry in sorted(manifest["bundles"].items()):
+              tag = entry["ref"]
+              archive = f"dist/bundles/{entry['filename']}"
+              sig = f"{archive}.sigstore.json"
+              check = subprocess.run(
+                  ["gh", "release", "view", tag, "--repo", repo],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              )
+              if check.returncode == 0:
+                  print(f"immutable release {tag} already exists; keeping intact")
+                  continue
+              notes = (
+                  f"Immutable signed bundle for `{pin_key}`.\n\n"
+                  f"- Bundle SHA-256: `{entry['bundle_sha256']}`\n"
+                  f"- Tree SHA-256: `{entry['tree_sha256']}`\n"
+                  f"- SKILL.md SHA-256: `{entry['skill_md_sha256']}`\n"
+              )
+              subprocess.run(
+                  [
+                      "gh", "release", "create", tag, archive, sig,
+                      "--repo", repo, "--target", sha,
+                      "--title", pin_key, "--latest=false", "--notes", notes,
+                  ],
+                  check=True,
+              )
+              print(f"published immutable release {tag}")
+          PY
+      - name: Upload signed index and bundle manifest to registry-latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view registry-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create registry-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Skill registry" --latest=false \
-              --notes "Rolling skill index for Reflect. Rebuilt on every push to main."
+              --notes "Rolling signed skill index for Reflect. Rebuilt on every push to main."
           fi
-          gh release upload registry-latest registry.json --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload registry-latest \
+            registry.json \
+            registry.json.sigstore.json \
+            dist/bundles/bundle-manifest.json \
+            dist/bundles/bundle-manifest.json.sigstore.json \
+            dist/bundles/SHA256SUMS \
+            dist/bundles/SHA256SUMS.sigstore.json \
+            --repo "$GITHUB_REPOSITORY" --clobber
       - name: Verify the published index
         run: |
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/registry-latest/registry.json"
-          curl -fsSL --retry 5 --retry-delay 5 "$url" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d["skills"]), "skills published")'
+          curl -fsSL --retry 5 --retry-delay 5 "$url" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d["skills"]), "signed skills published")'

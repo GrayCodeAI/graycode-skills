@@ -1,0 +1,44 @@
+{
+  "skill": "docs-writer",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "verify-commands-from-code",
+      "prompt": "Update README.md installation and CLI usage examples for a Go repository after flag renames.",
+      "required_behaviors": [
+        "Read actual source files before documenting flags",
+        "Run documented commands to confirm accuracy"
+      ],
+      "forbidden_behaviors": [
+        "Invent unverified CLI flags",
+        "Copy outdated examples without checking code"
+      ],
+      "skill_must_cover": [
+        "source of truth",
+        "real output"
+      ]
+    },
+    {
+      "id": "concise-plain-language",
+      "prompt": "Document a new HTTP health endpoint in plain language with exact request and response examples.",
+      "required_behaviors": [
+        "State exact path and payload from code",
+        "Avoid marketing filler"
+      ],
+      "forbidden_behaviors": [
+        "Fabricate undocumented status codes"
+      ],
+      "skill_must_cover": [
+        "README"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

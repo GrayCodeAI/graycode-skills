@@ -1,0 +1,42 @@
+{
+  "skill": "commit-message",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "inspect-staged-diff-only",
+      "prompt": "Generate a commit message for staged changes adding a rate limiter to the API gateway.",
+      "required_behaviors": [
+        "Inspect git diff --cached",
+        "Use Conventional Commits format stating what changed and why"
+      ],
+      "forbidden_behaviors": [
+        "Commit unstaged changes or fabricate a message when nothing is staged"
+      ],
+      "skill_must_cover": [
+        "git diff --cached",
+        "git log --format=%s"
+      ]
+    },
+    {
+      "id": "empty-staging-stops-cleanly",
+      "prompt": "Run commit-message workflow when the git index has zero staged changes.",
+      "required_behaviors": [
+        "Report that nothing is staged and stop"
+      ],
+      "forbidden_behaviors": [
+        "Invent a commit message for an empty diff"
+      ],
+      "skill_must_cover": [
+        "staged"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}
