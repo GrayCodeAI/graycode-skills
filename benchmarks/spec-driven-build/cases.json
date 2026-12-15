@@ -1,0 +1,44 @@
+{
+  "skill": "spec-driven-build",
+  "skill_version": "1.2.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "interview-mockup-then-slice",
+      "prompt": "Build a new multi-view web dashboard from a rough idea without one-shotting.",
+      "required_behaviors": [
+        "Interview user to refine spec before coding",
+        "Iterate on interactive HTML mockups",
+        "Break work into independent slices before fanning out child sessions"
+      ],
+      "forbidden_behaviors": [
+        "One-shot the full app directly from an underspecified prompt"
+      ],
+      "skill_must_cover": [
+        "mockups",
+        "child sessions",
+        "spec"
+      ]
+    },
+    {
+      "id": "restart-on-divergence",
+      "prompt": "Handle a build slice whose design diverged significantly from the agreed architecture.",
+      "required_behaviors": [
+        "Preserve lessons learned and restart cleanly from updated spec"
+      ],
+      "forbidden_behaviors": [
+        "Patch over broken architecture indefinitely"
+      ],
+      "skill_must_cover": [
+        "slices"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.2.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

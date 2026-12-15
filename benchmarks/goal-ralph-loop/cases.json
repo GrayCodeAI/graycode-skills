@@ -1,0 +1,42 @@
+{
+  "skill": "goal-ralph-loop",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "bounded-convergence-rounds",
+      "prompt": "Execute a multi-step migration objective with /goal auto-rounds and hierarchical Timeline tracking.",
+      "required_behaviors": [
+        "Decompose into verifiable milestones",
+        "Bound convergence iterations and emit Present deliverables"
+      ],
+      "forbidden_behaviors": [
+        "Loop indefinitely without checking convergence criteria"
+      ],
+      "skill_must_cover": [
+        "Timeline",
+        "Ralph"
+      ]
+    },
+    {
+      "id": "verified-completion-signal",
+      "prompt": "Finish a multi-package refactor only after tests and linters pass.",
+      "required_behaviors": [
+        "Verify every deliverable before signaling completion"
+      ],
+      "forbidden_behaviors": [
+        "Declare completion while checks are failing"
+      ],
+      "skill_must_cover": [
+        "/goal"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

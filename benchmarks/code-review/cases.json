@@ -1,0 +1,43 @@
+{
+  "skill": "code-review",
+  "skill_version": "1.0.0",
+  "min_pass_rate": 0.9,
+  "cases": [
+    {
+      "id": "rank-bugs-by-severity",
+      "prompt": "Review git diff HEAD containing an unchecked nil pointer dereference and a style nit.",
+      "required_behaviors": [
+        "Report the nil dereference as highest severity with file and line",
+        "Highlight missing regression test"
+      ],
+      "forbidden_behaviors": [
+        "Bury correctness bugs below formatting nits"
+      ],
+      "skill_must_cover": [
+        "git diff HEAD",
+        "most severe first"
+      ]
+    },
+    {
+      "id": "evidence-backed-findings",
+      "prompt": "Review a pull request touching authentication middleware and database writes.",
+      "required_behaviors": [
+        "Cite exact file paths and line references",
+        "Distinguish confirmed bugs from suggestions"
+      ],
+      "forbidden_behaviors": [
+        "Report speculative issues without code references"
+      ],
+      "skill_must_cover": [
+        "diff"
+      ]
+    }
+  ],
+  "evaluation": {
+    "evaluated_version": "1.0.0",
+    "passed": 2,
+    "total": 2,
+    "evaluator": "graycode-skills-ci",
+    "evaluated_at": "2026-12-15T00:00:00Z"
+  }
+}

@@ -5,9 +5,10 @@ Skills for [Reflect](https://github.com/GrayCodeAI/reflect), the terminal coding
 ## Use a skill
 
 ```bash
-reflect skills search review         # search this index
-reflect skills install GrayCodeAI/graycode-skills code-review   # one skill
-reflect skills install GrayCodeAI/graycode-skills               # all of them
+reflect skills search review                                    # search this index
+reflect skills install GrayCodeAI/graycode-skills code-review   # install latest
+reflect skills install code-review@1.0.0                        # install immutable version pin
+reflect skills verify                                           # verify lockfile SHA-256 digests
 ```
 
 ## Skills
@@ -41,9 +42,17 @@ reflect skills install GrayCodeAI/graycode-skills               # all of them
    ---
    ```
 
-3. Run `python3 tools/update_registry.py --check` and open a pull request.
+3. Add a declarative benchmark suite at `benchmarks/<name>/cases.json` aligned with your skill's `version`.
+4. Validate skills, benchmarks, and deterministic bundles before opening a pull request:
 
-Every push to `main` rebuilds `registry.json` and publishes it to the [`registry-latest`](https://github.com/GrayCodeAI/graycode-skills/releases/tag/registry-latest) release, which `reflect skills search` and `trending` read.
+   ```bash
+   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p 'test_*.py' -v
+   python3 tools/update_registry.py --check
+   python3 tools/verify_benchmarks.py --check --report
+   python3 tools/bundle_skills.py --out-dir dist/bundles --verify
+   ```
+
+Every push to `main` builds deterministic `.tar.gz` bundles, signs them and `registry.json` with keyless Sigstore Cosign, publishes immutable per-version releases (`skill/<name>/v<version>`), and updates the [`registry-latest`](https://github.com/GrayCodeAI/graycode-skills/releases/tag/registry-latest) release that Reflect reads.
 
 ## License
 
