@@ -18,6 +18,9 @@ reflect skills install GrayCodeAI/graycode-skills               # all of them
 | `go-review` | engineering | Go-specific review: errors, concurrency, context, cleanup |
 | `test-writer` | testing | Writes tests that fail without the change |
 | `commit-message` | workflow | Writes a Conventional Commits message for staged changes |
+| `spec-driven-build` | workflow | Iterative `/spec` workflow: interview, HTML mockups, slice-by-slice / Best-of-N build, repo-mapped child sessions, and clean restart |
+| `goal-ralph-loop` | workflow | Bounded autonomous `/goal`, hierarchical `Timeline`, `Ralph` fresh-round convergence, and `Present` deliverables |
+| `superagent-triage` | workflow | Superagent attention triage, `Forge` PR/MR check review, cross-session coordination, and ZIP/outline exports |
 | `security-review` | security | Audits for injection, authorization, secrets and dependency risks |
 | `docs-writer` | docs | Writes docs from the real code with verified examples |
 
