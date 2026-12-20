@@ -197,12 +197,16 @@ def load(
         entry["commit"] = commit_sha
 
     suite_path = root / "benchmarks" / name / "cases.json"
-    if suite_path.is_file():
-        bm, bm_errs = bench.load_benchmark(name, version, body, root=root)
-        if bm_errs:
-            return None, bm_errs
-        if bm is not None:
-            entry["benchmark"] = bm
+    if not suite_path.is_file():
+        # Fail closed: a skill without a benchmark suite must not enter the
+        # registry. verify_benchmarks.py already rejects this; --check alone
+        # previously let such a skill through.
+        return None, [f"{rel}: missing benchmark suite benchmarks/{name}/cases.json"]
+    bm, bm_errs = bench.load_benchmark(name, version, body, root=root)
+    if bm_errs:
+        return None, bm_errs
+    if bm is not None:
+        entry["benchmark"] = bm
 
     return entry, []
 

@@ -4,12 +4,45 @@
 from __future__ import annotations
 
 import io
+import json
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 
 import bundle_skills as bundler
+
+
+def _write_benchmark(root: Path, name: str = "sample-skill", version: str = "1.0.0") -> None:
+    """Minimal valid suite; bundle builds fail closed without one."""
+    path = root / "benchmarks" / name / "cases.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "skill": name,
+                "skill_version": version,
+                "min_pass_rate": 0.9,
+                "cases": [
+                    {
+                        "id": "case-one",
+                        "prompt": "Review staged changes for bugs and missing tests.",
+                        "required_behaviors": ["Report bugs ranked by severity"],
+                        "forbidden_behaviors": ["Ignore nil pointer crashes"],
+                    },
+                    {
+                        "id": "case-two",
+                        "prompt": "Review missing test coverage in a pull request.",
+                        "required_behaviors": ["Identify missing regression tests"],
+                        "forbidden_behaviors": ["Approve untested edge cases"],
+                    },
+                ],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
 
 VALID_SKILL = """---
@@ -40,6 +73,7 @@ class BundleSkillsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_md = _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
+            _write_benchmark(root)
             script = skill_md.parent / "scripts" / "check.sh"
             script.parent.mkdir(parents=True, exist_ok=True)
             script.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
@@ -63,6 +97,7 @@ class BundleSkillsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
+            _write_benchmark(root)
             out_dir = root / "dist"
             bundler.build_all_bundles(root=root, out_dir=out_dir)
 
@@ -82,10 +117,24 @@ class BundleSkillsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bundler.verify_bundle_archive(archive)
 
+    def test_verify_rejects_traversal_archive_with_valid_skill_md(self) -> None:
+        """Regression: lstrip("./") normalized '../escape.txt' to 'escape.txt'
+        before the safety check, so the traversal guard never fired."""
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "evil.tar.gz"
+            with tarfile.open(archive, "w:gz") as tf:
+                for name, data in [("../escape.txt", b"pwn"), ("SKILL.md", b"---\nname: x\n---\nbody")]:
+                    info = tarfile.TarInfo(name=name)
+                    info.size = len(data)
+                    tf.addfile(info, io.BytesIO(data))
+            with self.assertRaises(ValueError):
+                bundler.verify_bundle_archive(archive)
+
     def test_cli_build_and_verify(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
+            _write_benchmark(root)
             out_dir = root / "bundles"
             self.assertEqual(bundler.main(["--out-dir", str(out_dir), "--verify"], root=root), 0)
             self.assertEqual(bundler.main(["--out-dir", str(out_dir), "--verify-only"], root=root), 0)

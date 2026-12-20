@@ -18,6 +18,38 @@ def _write_skill(root: Path, category: str, name: str, content: str) -> Path:
     return path
 
 
+def _write_benchmark(root: Path, name: str = "sample-skill", version: str = "1.0.0") -> None:
+    """Write a minimal valid benchmark suite; reg.load fails closed without one."""
+    path = root / "benchmarks" / name / "cases.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "skill": name,
+                "skill_version": version,
+                "min_pass_rate": 0.9,
+                "cases": [
+                    {
+                        "id": "case-one",
+                        "prompt": "Review staged changes for bugs and missing tests.",
+                        "required_behaviors": ["Report bugs ranked by severity"],
+                        "forbidden_behaviors": ["Ignore nil pointer crashes"],
+                    },
+                    {
+                        "id": "case-two",
+                        "prompt": "Review missing test coverage in a pull request.",
+                        "required_behaviors": ["Identify missing regression tests"],
+                        "forbidden_behaviors": ["Approve untested edge cases"],
+                    },
+                ],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
 VALID_SKILL = """---
 name: sample-skill
 description: Reviews code for bugs and missing tests.
@@ -39,6 +71,7 @@ class UpdateRegistryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_md = _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
+            _write_benchmark(root)
             entry, errors = reg.load(skill_md, root=root)
             self.assertEqual(errors, [])
             self.assertIsNotNone(entry)
@@ -55,6 +88,7 @@ class UpdateRegistryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             skill_md = _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
+            _write_benchmark(root)
             script = skill_md.parent / "scripts" / "check.sh"
             script.parent.mkdir(parents=True, exist_ok=True)
             script.write_text("#!/bin/sh\n", encoding="utf-8")
@@ -63,6 +97,14 @@ class UpdateRegistryTests(unittest.TestCase):
             assert entry is not None
             self.assertTrue(entry["has_scripts"])
             self.assertEqual(entry["file_count"], 2)
+
+    def test_rejects_missing_benchmark_suite(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill_md = _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
+            entry, errors = reg.load(skill_md, root=root)
+            self.assertIsNone(entry)
+            self.assertTrue(any("missing benchmark suite" in e for e in errors))
 
     def test_rejects_missing_or_unclosed_frontmatter(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -111,6 +153,7 @@ tags: [Bad_Tag, bad-tag, bad-tag]
     def test_rejects_duplicate_skill_names_across_categories(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            _write_benchmark(root)
             _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
             _write_skill(
                 root,
@@ -126,6 +169,7 @@ tags: [Bad_Tag, bad-tag, bad-tag]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_skill(root, "engineering", "sample-skill", VALID_SKILL)
+            _write_benchmark(root)
             out_file = root / "out.json"
 
             self.assertEqual(reg.main(["--check", "--output", str(out_file)], root=root), 0)
@@ -147,6 +191,7 @@ tags: [Bad_Tag, bad-tag, bad-tag]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_skill(root, "engineering", "sample-skill", VALID_SKILL.replace("1.0.0", "1.1.0"))
+            _write_benchmark(root, version="1.1.0")
             prev_path = root / "prev.json"
             prev_path.write_text(
                 json.dumps(
