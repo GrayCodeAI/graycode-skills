@@ -103,6 +103,17 @@ class VerifyBenchmarksTests(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertFalse(results["sample-skill"]["verified"])
 
+    def test_rejects_bool_evaluation_counts(self) -> None:
+        # bool is a subclass of int; True/False must not pass as pass counts.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_skill(root)
+            suite = _valid_suite()
+            suite["evaluation"]["passed"] = True
+            _write_benchmark(root, "sample-skill", suite)
+            _, errors = bench.verify_all_benchmarks(root=root)
+            self.assertTrue(any("integer" in e for e in errors))
+
 
 if __name__ == "__main__":
     unittest.main()

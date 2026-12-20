@@ -120,7 +120,16 @@ def load_benchmark(skill_name: str, skill_version: str, skill_body: str, root: P
             total = evaluation.get("total")
             eval_ver = evaluation.get("evaluated_version", "")
             eval_at = evaluation.get("evaluated_at", "")
-            if not isinstance(passed, int) or not isinstance(total, int) or total <= 0 or passed < 0 or passed > total:
+            # bool is a subclass of int; reject True/False as counts.
+            if (
+                isinstance(passed, bool)
+                or isinstance(total, bool)
+                or not isinstance(passed, int)
+                or not isinstance(total, int)
+                or total <= 0
+                or passed < 0
+                or passed > total
+            ):
                 errors.append(f"{rel}: evaluation requires valid integer 0 <= passed <= total (total > 0)")
             elif total < len(cases):
                 errors.append(f"{rel}: evaluation total ({total}) is less than suite case count ({len(cases)})")

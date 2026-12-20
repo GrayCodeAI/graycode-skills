@@ -127,9 +127,22 @@ def verify_bundle_archive(
     skill_md_sha = ""
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
         for member in tf.getmembers():
-            name = member.name.lstrip("./")
-            if not name or name.startswith("/") or ".." in Path(name).parts:
-                raise ValueError(f"{archive_path.name}: unsafe member path {member.name!r}")
+            # Validate the raw member name BEFORE normalizing: lstrip("./") strips
+            # every leading "." and "/", so "../escape.txt" would become the
+            # innocuous "escape.txt" and slip past the traversal check.
+            raw_name = member.name
+            if (
+                not raw_name
+                or raw_name.startswith("/")
+                or raw_name.startswith("../")
+                or "/../" in raw_name
+                or raw_name.endswith("/..")
+                or ".." in Path(raw_name).parts
+            ):
+                raise ValueError(f"{archive_path.name}: unsafe member path {raw_name!r}")
+            name = raw_name.lstrip("./")
+            if not name:
+                raise ValueError(f"{archive_path.name}: unsafe member path {raw_name!r}")
             if member.issym() or member.islnk():
                 raise ValueError(f"{archive_path.name}: symlink/hardlink not allowed ({member.name!r})")
             if member.isdir():
