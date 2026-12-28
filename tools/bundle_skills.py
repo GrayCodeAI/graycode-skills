@@ -236,44 +236,76 @@ def build_all_bundles(root: Path, out_dir: Path) -> dict:
     return manifest
 
 
+def read_release_json(path: Path) -> dict:
+    """Reject duplicate JSON keys, including nested version and manifest keys."""
+    def unique_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate metadata key {key!r}")
+            obj[key] = value
+        return obj
+
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object")
+    return data
+
+
 def verify_manifest_dir(out_dir: Path) -> list[str]:
-    """Verify every bundle listed in out_dir/bundle-manifest.json and SHA256SUMS."""
+    """Match the archive inventory, digests and sizes to both published lists."""
     manifest_path = out_dir / "bundle-manifest.json"
-    if not manifest_path.is_file():
-        return [f"missing {manifest_path}"]
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    try:
+        manifest = read_release_json(manifest_path)
+        sums = (out_dir / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError) as err:
+        return [f"cannot read release metadata: {err}"]
+    if type(manifest.get("version")) is not int or manifest["version"] != 1:
+        return ["invalid bundle manifest version"]
+    bundles = manifest.get("bundles")
+    if not isinstance(bundles, dict) or not bundles:
+        return ["bundle manifest has no bundles"]
+
     errors: list[str] = []
-    for pin_key, entry in sorted(manifest.get("bundles", {}).items()):
-        archive_path = out_dir / entry["filename"]
-        if not archive_path.is_file():
-            errors.append(f"{pin_key}: missing archive {archive_path.name}")
+    expected = {manifest_path.name: sha256_file(manifest_path)}
+    for pin_key, entry in sorted(bundles.items()):
+        if not isinstance(entry, dict):
+            errors.append(f"{pin_key}: invalid bundle metadata")
+            continue
+        filename = entry.get("filename")
+        if (not isinstance(filename, str) or not filename.endswith(".tar.gz")
+                or Path(filename).name != filename or filename in expected):
+            errors.append(f"{pin_key}: invalid or repeated archive filename")
+            continue
+        archive_path = out_dir / filename
+        if not archive_path.is_file() or archive_path.is_symlink():
+            errors.append(f"{pin_key}: missing archive {filename}")
             continue
         try:
-            verify_bundle_archive(
-                archive_path,
-                expected_bundle_sha256=entry["bundle_sha256"],
-                expected_tree_sha256=entry["tree_sha256"],
-                expected_skill_md_sha256=entry["skill_md_sha256"],
-            )
-        except ValueError as err:
+            info = verify_bundle_archive(archive_path)
+        except (OSError, EOFError, tarfile.TarError, ValueError) as err:
             errors.append(f"{pin_key}: {err}")
+            continue
+        expected[filename] = info["bundle_sha256"]
+        for key in ("bundle_sha256", "tree_sha256", "skill_md_sha256"):
+            if info[key] != entry.get(key):
+                errors.append(f"{pin_key}: {key} mismatch")
+        if info["bytes"] != entry.get("bundle_bytes"):
+            errors.append(f"{pin_key}: archive size mismatch")
 
-    sums_path = out_dir / "SHA256SUMS"
-    if not sums_path.is_file():
-        errors.append("missing SHA256SUMS")
-    else:
-        for line in sums_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            digest, _, fname = line.partition("  ")
-            target = out_dir / fname
-            if not target.is_file():
-                errors.append(f"SHA256SUMS: missing {fname}")
-                continue
-            actual = sha256_file(target)
-            if actual != digest:
-                errors.append(f"SHA256SUMS: {fname} mismatch ({actual} != {digest})")
+    for path in sorted(out_dir.glob("*.tar.gz")):
+        if path.name not in expected:
+            errors.append(f"unlisted archive: {path.name}")
+    seen = set()
+    for line in sums:
+        digest, _, name = line.partition("  ")
+        if name in seen or name not in expected:
+            errors.append(f"SHA256SUMS: unexpected or duplicate entry {name!r}")
+        elif expected[name] != digest:
+            errors.append(f"SHA256SUMS: {name} mismatch")
+        seen.add(name)
+    for name in sorted(expected.keys() - seen):
+        errors.append(f"SHA256SUMS: missing {name}")
     return errors
 
 

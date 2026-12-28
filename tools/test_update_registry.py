@@ -213,21 +213,9 @@ tags: [Bad_Tag, bad-tag, bad-tag]
                 ),
                 encoding="utf-8",
             )
-            manifest_path = root / "bundle-manifest.json"
-            manifest_path.write_text(
-                json.dumps(
-                    {
-                        "version": 1,
-                        "bundles": {
-                            "sample-skill@1.1.0": {
-                                "bundle_sha256": "c" * 64,
-                                "bundle_bytes": 512,
-                            }
-                        },
-                    }
-                ),
-                encoding="utf-8",
-            )
+            manifest = reg.bundler.build_all_bundles(root, root / "bundles")
+            manifest_path = root / "bundles" / "bundle-manifest.json"
+            bundle = manifest["bundles"]["sample-skill@1.1.0"]
             out_file = root / "registry.json"
             rc = reg.main(
                 [
@@ -245,8 +233,8 @@ tags: [Bad_Tag, bad-tag, bad-tag]
             skill = parsed["skills"][0]
             self.assertIn("1.0.0", skill["versions"])
             self.assertIn("1.1.0", skill["versions"])
-            self.assertEqual(skill["bundle"]["sha256"], "c" * 64)
-            self.assertEqual(skill["bundle"]["size"], 512)
+            self.assertEqual(skill["bundle"]["sha256"], bundle["bundle_sha256"])
+            self.assertEqual(skill["bundle"]["size"], bundle["bundle_bytes"])
 
 
 if __name__ == "__main__":
