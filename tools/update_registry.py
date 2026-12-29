@@ -29,6 +29,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -151,20 +152,42 @@ def load(
         "url": bundle_url,
         "sigstore_bundle_url": f"{bundle_url}.sigstore.json",
     }
-    if bundle_manifest:
-        pin_key = f"{name}@{version}"
-        manifest_entry = bundle_manifest.get("bundles", {}).get(pin_key)
-        if isinstance(manifest_entry, dict):
-            bundle_meta["sha256"] = manifest_entry.get("bundle_sha256", "")
-            bundle_meta["size"] = manifest_entry.get("bundle_bytes", 0)
+    pin_key = f"{name}@{version}"
+    if bundle_manifest is not None:
+        manifest_entry = bundle_manifest["bundles"].get(pin_key)
+        if not isinstance(manifest_entry, dict):
+            return None, [f"{pin_key}: missing bundle manifest entry"]
+        expected = {
+            "name": name, "version": version, "ref": pin_ref, "path": rel_dir,
+            "filename": filename, "tree_sha256": tree_sha, "skill_md_sha256": skill_md_sha,
+            "files": file_records,
+        }
+        for key, value in expected.items():
+            if manifest_entry.get(key) != value:
+                return None, [f"{pin_key}: bundle manifest {key} does not match this checkout"]
+        digest = manifest_entry.get("bundle_sha256")
+        size = manifest_entry.get("bundle_bytes")
+        if not valid_digest(digest) or type(size) is not int or size <= 0:
+            return None, [f"{pin_key}: invalid bundle digest or size"]
+        bundle_meta.update(sha256=digest, size=size)
 
-    versions: dict[str, dict] = {}
-    if previous_versions:
-        for prev_ver, prev_rec in previous_versions.items():
-            if isinstance(prev_rec, dict):
-                versions[prev_ver] = dict(prev_rec)
+    versions = dict(previous_versions or {})
+    previous = versions.get(version)
+    if previous is not None:
+        # Commit provenance belongs to the original release. A later commit
+        # can restore exactly the same bytes, or a local build can lack Git.
+        for key, value in (("ref", pin_ref), ("tree_sha256", tree_sha), ("skill_md_sha256", skill_md_sha)):
+            if previous.get(key) != value:
+                return None, [f"{pin_key}: published {key} changed. Bump the skill version."]
+        prior_bundle = previous.get("bundle", {})
+        for key, value in bundle_meta.items():
+            if key in prior_bundle and prior_bundle[key] != value:
+                return None, [f"{pin_key}: published bundle {key} changed. Bump the skill version."]
+        bundle_meta = {**prior_bundle, **bundle_meta}
+        commit_sha = previous.get("commit", commit_sha)
 
     version_record: dict = {
+        **(previous or {}),
         "ref": pin_ref,
         "tree_sha256": tree_sha,
         "skill_md_sha256": skill_md_sha,
@@ -211,6 +234,44 @@ def load(
     return entry, []
 
 
+def valid_digest(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def previous_pins(index: dict) -> dict[str, dict]:
+    """Reject damaged history before any version can be silently dropped."""
+    skills = index.get("skills")
+    if (type(index.get("version")) is not int or index["version"] != 1
+            or not isinstance(skills, list) or not skills):
+        raise ValueError("expected a nonempty version 1 registry")
+    history = {}
+    for skill in skills:
+        name = skill.get("name") if isinstance(skill, dict) else None
+        if not isinstance(name, str) or not NAME.fullmatch(name) or name in history:
+            raise ValueError(f"invalid or duplicate skill name {name!r}")
+        pins = skill.get("versions")
+        if not isinstance(pins, dict) or not pins:
+            raise ValueError(f"{name}: missing pin history")
+        if "version" in skill and (
+            not isinstance(skill["version"], str) or skill["version"] not in pins
+        ):
+            raise ValueError(f"{name}: missing current version pin")
+        for version, record in pins.items():
+            if not isinstance(version, str) or not SEMVER.fullmatch(version) or not isinstance(record, dict):
+                raise ValueError(f"{name}: invalid version pin {version!r}")
+            if record.get("ref") != f"skill/{name}/v{version}" or not all(
+                valid_digest(record.get(key)) for key in ("tree_sha256", "skill_md_sha256")
+            ):
+                raise ValueError(f"{name}@{version}: invalid ref or digests")
+            bundle = record.get("bundle", {})
+            if not isinstance(bundle, dict) or (
+                "sha256" in bundle and not valid_digest(bundle["sha256"])
+            ):
+                raise ValueError(f"{name}@{version}: invalid bundle")
+        history[name] = pins
+    return history
+
+
 def build_index(
     root: Path = ROOT,
     bundle_manifest: dict | None = None,
@@ -220,13 +281,15 @@ def build_index(
     if not paths:
         return None, ["no skills found under categories/"]
 
-    prev_versions_by_skill: dict[str, dict[str, dict]] = {}
-    if isinstance(previous_index, dict):
-        for prev_skill in previous_index.get("skills", []):
-            if isinstance(prev_skill, dict) and isinstance(prev_skill.get("name"), str):
-                prev_map = prev_skill.get("versions")
-                if isinstance(prev_map, dict):
-                    prev_versions_by_skill[prev_skill["name"]] = prev_map
+    if bundle_manifest is not None and (
+        type(bundle_manifest.get("version")) is not int or bundle_manifest["version"] != 1
+        or not isinstance(bundle_manifest.get("bundles"), dict)
+    ):
+        return None, ["invalid version 1 bundle manifest"]
+    try:
+        prev_versions_by_skill = previous_pins(previous_index) if previous_index is not None else {}
+    except ValueError as err:
+        return None, [f"invalid previous registry: {err}"]
 
     skills, errors, seen = [], [], {}
     for path in paths:
@@ -244,6 +307,12 @@ def build_index(
             errors.append(f"{entry['path']}: name {entry['name']!r} is also used by {seen[entry['name']]}")
         seen[entry["name"]] = entry["path"]
         skills.append(entry)
+    for name in sorted(prev_versions_by_skill.keys() - seen.keys()):
+        errors.append(f"{name}: refusing to drop published version history")
+    if bundle_manifest is not None:
+        current = {f"{s['name']}@{s['version']}" for s in skills}
+        for key in sorted(bundle_manifest["bundles"].keys() - current):
+            errors.append(f"{key}: unexpected bundle manifest entry")
     if errors:
         return None, errors
     index = {
@@ -284,17 +353,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def read_metadata(path: Path | None) -> dict | None:
+    if path is None:
+        return None
+    try:
+        return bundler.read_release_json(path)
+    except (OSError, ValueError) as err:
+        raise ValueError(f"cannot read {path}: {err}") from err
+
+
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     args = parse_args(argv)
-    bundle_manifest = None
-    if args.bundle_manifest is not None and args.bundle_manifest.is_file():
-        bundle_manifest = json.loads(args.bundle_manifest.read_text(encoding="utf-8"))
-    previous_index = None
-    if args.previous_registry is not None and args.previous_registry.is_file():
-        try:
-            previous_index = json.loads(args.previous_registry.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            previous_index = None
+    try:
+        bundle_manifest = read_metadata(args.bundle_manifest)
+        previous_index = read_metadata(args.previous_registry)
+    except ValueError as err:
+        print(err, file=sys.stderr)
+        return 1
 
     index, errors = build_index(
         root=root,
@@ -307,8 +382,16 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     print(f"{len(index['skills'])} skills valid")
     if args.check:
         return 0
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        # Publish a complete document in one rename on the same filesystem.
+        with tempfile.TemporaryDirectory(dir=args.output.parent, prefix=".registry-") as temp:
+            staged = Path(temp) / "registry.json"
+            staged.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+            staged.replace(args.output)
+    except OSError as err:
+        print(f"cannot write {args.output}: {err}", file=sys.stderr)
+        return 1
     print(f"wrote {args.output.name}")
     return 0
 

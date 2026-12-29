@@ -54,6 +54,23 @@ reflect skills verify                                           # verify lockfil
 
 Every push to `main` builds deterministic `.tar.gz` bundles, signs them and `registry.json` with keyless Sigstore Cosign, publishes immutable per-version releases (`skill/<name>/v<version>`), and updates the [`registry-latest`](https://github.com/GrayCodeAI/graycode-skills/releases/tag/registry-latest) release that Reflect reads.
 
+## Update a published skill
+
+Choose a new version whenever a file in the skill changes, including the
+executable bit of a bundled script. Update the benchmark's `skill_version` too.
+To check a change against a downloaded copy of the last published registry,
+run these commands from the repo root.
+
+```bash
+python3 tools/bundle_skills.py --out-dir dist/bundles --verify
+python3 tools/update_registry.py --check --bundle-manifest dist/bundles/bundle-manifest.json --previous-registry prev-registry.json
+```
+
+The publisher checks the previous registry when release tags exist. It stops
+if history is missing or damaged, a published pin would disappear, or a
+rebuilt archive differs from its release. Restore the previous registry or
+publish the edited skill under a new version before retrying.
+
 ## License
 
 MIT
